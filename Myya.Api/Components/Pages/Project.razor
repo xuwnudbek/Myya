@@ -1,0 +1,498 @@
+@page "/project/{ProjectId:guid}"
+@inject MyyaApiClient Api
+@inject BrowserAuthState Auth
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<PageTitle>@(project?.Name ?? "Loyiha") — Myya</PageTitle>
+
+@if (!initialized)
+{
+    <div class="loading-screen"><div class="spinner"></div><span>Yuklanmoqda...</span></div>
+}
+else if (project is null)
+{
+    <div class="page-body">
+        <div class="empty-state">
+            <div class="empty-state-icon">😕</div>
+            <h3>Loyiha topilmadi</h3>
+            <p>@pageError</p>
+            <a href="/dashboard" class="btn btn-secondary">← Orqaga</a>
+        </div>
+    </div>
+}
+else
+{
+    <div class="page-header">
+        <div class="page-header-text">
+            <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+                <a href="/dashboard" style="color:var(--text-3);font-size:0.85rem;text-decoration:none">← Loyihalar</a>
+            </div>
+            <h1>@project.Name</h1>
+            @if (!string.IsNullOrWhiteSpace(project.Description))
+            {
+                <p>@project.Description</p>
+            }
+        </div>
+        <div style="display:flex;gap:8px">
+            <button class="btn btn-secondary btn-sm" @onclick="() => showEditModal = true">✏ Tahrirlash</button>
+            <button class="btn btn-danger btn-sm" @onclick="() => showDeleteConfirm = true">🗑 O'chirish</button>
+        </div>
+    </div>
+
+    <div class="page-body">
+        @if (!string.IsNullOrWhiteSpace(pageError))
+        {
+            <div class="alert alert-error" style="margin-bottom:20px">@pageError</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(pageSuccess))
+        {
+            <div class="alert alert-success" style="margin-bottom:20px">@pageSuccess</div>
+        }
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn @(activeTab == "overview" ? "active" : "")" @onclick='() => activeTab = "overview"'>📋 Umumiy</button>
+            <button class="tab-btn @(activeTab == "openapi" ? "active" : "")" @onclick='() => activeTab = "openapi"'>📄 OpenAPI Schema</button>
+            <button class="tab-btn @(activeTab == "chat" ? "active" : "")" @onclick='() => activeTab = "chat"'>💬 AI Chat</button>
+        </div>
+
+        <!-- OVERVIEW TAB -->
+        @if (activeTab == "overview")
+        {
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Loyiha ma'lumotlari</div>
+                        </div>
+                    </div>
+                    <div class="form-grid">
+                        <div>
+                            <div class="text-xs text-muted" style="margin-bottom:4px">API Base URL</div>
+                            @if (!string.IsNullOrWhiteSpace(project.BaseUrl))
+                            {
+                                <div class="code-block" style="padding:8px 12px">@project.BaseUrl</div>
+                            }
+                            else { <span class="text-sm text-muted">Kiritilmagan</span> }
+                        </div>
+                        <div>
+                            <div class="text-xs text-muted" style="margin-bottom:4px">AI Qoidalari</div>
+                            @if (!string.IsNullOrWhiteSpace(project.Rules))
+                            {
+                                <div class="code-block" style="padding:8px 12px;color:var(--text-2)">@project.Rules</div>
+                            }
+                            else { <span class="text-sm text-muted">Qoidalar belgilanmagan</span> }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Schema holati</div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(project.OpenApiFileName))
+                    {
+                        <div class="alert alert-success">✓ OpenAPI schema yuklangan</div>
+                        <div style="margin-top:12px">
+                            <div class="text-xs text-muted" style="margin-bottom:4px">Fayl nomi</div>
+                            <div class="text-sm mono">@project.OpenApiFileName</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warning">⚠ OpenAPI schema hali yuklanmagan</div>
+                        <p class="text-sm" style="margin-top:12px">Schema yuklangach AI chat ishlaydi.</p>
+                        <button class="btn btn-primary btn-sm" style="margin-top:12px" @onclick='() => activeTab = "openapi"'>Schema yuklash →</button>
+                    }
+                </div>
+            </div>
+
+            <div class="card" style="margin-top:16px">
+                <div class="card-header">
+                    <div class="card-title">Loyiha statistikasi</div>
+                </div>
+                <div class="stats-row" style="margin-bottom:0">
+                    <div class="stat-card">
+                        <div class="stat-card-label">Yaratilgan sana</div>
+                        <div class="stat-card-value" style="font-size:1rem">@project.CreatedAt.ToString("dd.MM.yyyy")</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-label">Oxirgi yangilanish</div>
+                        <div class="stat-card-value" style="font-size:1rem">@project.UpdatedAt.ToString("dd.MM.yyyy")</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-card-label">Endpointlar</div>
+                        <div class="stat-card-value">@(uploadedEndpoints?.Count ?? 0)</div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        <!-- OPENAPI TAB -->
+        @if (activeTab == "openapi")
+        {
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <div class="card-title">OpenAPI Schema yuklash</div>
+                        <div class="card-subtitle">YAML yoki JSON formatdagi OpenAPI 3.x fayl</div>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(project.OpenApiFileName))
+                    {
+                        <span class="badge badge-success">✓ Yuklangan: @project.OpenApiFileName</span>
+                    }
+                </div>
+
+                <div class="form-grid">
+                    <label for="openapi-file-input" class="upload-zone @(isDragging ? "drag-over" : "")"
+                           @ondragenter="() => isDragging = true"
+                           @ondragleave="() => isDragging = false"
+                           @ondragover:preventDefault="true">
+                        <div class="upload-zone-icon">📄</div>
+                        @if (selectedFile is not null)
+                        {
+                            <p><strong>@selectedFileName</strong></p>
+                            <small>Fayl tanlandi. Quyida sozlamalarni kiriting va yuklang.</small>
+                        }
+                        else
+                        {
+                            <p>Faylni bu yerga tashlang yoki fayl tanlash uchun bosing</p>
+                            <small>Qo'llab-quvvatlanadi: .yaml, .yml, .json</small>
+                        }
+                        <div style="margin-top:12px">
+                            <span class="btn btn-secondary btn-sm">📁 Fayl tanlash</span>
+                        </div>
+                        <InputFile id="openapi-file-input" OnChange="OnFileSelected" style="display:none" accept=".yaml,.yml,.json" />
+                    </label>
+
+                    <label>
+                        API Base URL (ixtiyoriy)
+                        <input @bind="uploadBaseUrl" placeholder="https://api.example.com" />
+                    </label>
+                    <label>
+                        AI Qoidalari (ixtiyoriy)
+                        <textarea @bind="uploadRules" placeholder="Masalan: Faqat GET endpointlarini ko'rsating. Foydalanuvchi autentifikatsiyasiz so'rovlarni rad eting."></textarea>
+                    </label>
+
+                    @if (!string.IsNullOrWhiteSpace(uploadError))
+                    {
+                        <div class="alert alert-error">@uploadError</div>
+                    }
+
+                    <button class="btn btn-primary" @onclick="UploadOpenApiAsync" disabled="@(selectedFile is null || uploading)">
+                        @if (uploading) { <span class="spinner" style="width:14px;height:14px"></span> }
+                        @(project.OpenApiFileName is not null ? "Schema ni almashtirish" : "Schema yuklash")
+                    </button>
+                </div>
+            </div>
+
+            @if (uploadedEndpoints is not null && uploadedEndpoints.Count > 0)
+            {
+                <div class="card" style="margin-top:16px">
+                    <div class="card-header">
+                        <div class="card-title">Aniqlangan endpointlar (@uploadedEndpoints.Count ta)</div>
+                    </div>
+                    <div class="endpoints-list">
+                        @foreach (var ep in uploadedEndpoints)
+                        {
+                            <div class="endpoint-item">
+                                <span class="badge @GetMethodBadge(ep.Method)">@ep.Method.ToUpper()</span>
+                                <span class="endpoint-path">@ep.Path</span>
+                                <span class="endpoint-summary">@ep.Summary</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+
+        <!-- CHAT TAB -->
+        @if (activeTab == "chat")
+        {
+            <div class="card" style="padding:0;overflow:hidden">
+                <div class="chat-messages" style="min-height:400px;max-height:500px" id="chat-scroll">
+                    @if (chatMessages.Count == 0)
+                    {
+                        <div class="empty-state" style="padding:40px">
+                            <div class="empty-state-icon">🤖</div>
+                            <h3>AI Assistant tayyor</h3>
+                            <p>@project.Name loyihasi uchun savol bering. AI OpenAPI schema asosida javob beradi.</p>
+                        </div>
+                    }
+                    @foreach (var msg in chatMessages)
+                    {
+                        <div class="chat-message @msg.Role">
+                            <div class="chat-avatar">@(msg.Role == "user" ? "U" : "🤖")</div>
+                            <div>
+                                <div class="chat-bubble">@MarkdownRenderer.ToHtml(msg.Content)</div>
+                                @if (msg.Endpoint is not null)
+                                {
+                                    <div class="chat-endpoint">📡 @msg.Endpoint</div>
+                                }
+                            </div>
+                        </div>
+                    }
+                    @if (chatThinking)
+                    {
+                        <div class="chat-message assistant">
+                            <div class="chat-avatar">🤖</div>
+                            <div class="chat-bubble">
+                                <div class="chat-thinking">
+                                    <span></span><span></span><span></span>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="chat-input-area">
+                    <textarea @bind="chatInput" @bind:event="oninput"
+                              @onkeydown="OnChatKeyDown"
+                              @onkeydown:preventDefault="preventDefaultChatEnter"
+                              placeholder="Savol yozing... (Enter = yuborish, Shift+Enter = yangi qator)"
+                              rows="1"></textarea>
+                    <button class="btn btn-primary" @onclick="SendChatAsync" disabled="@(chatThinking || string.IsNullOrWhiteSpace(chatInput))">
+                        ➤ Yuborish
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<!-- EDIT MODAL -->
+@if (showEditModal && project is not null)
+{
+    <div class="modal-overlay" @onclick="() => showEditModal = false">
+        <div class="modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>Loyihani tahrirlash</h3>
+                <button class="modal-close" @onclick="() => showEditModal = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-grid">
+                    <label>Nom <input @bind="editForm.Name" /></label>
+                    <label>Tavsif <textarea @bind="editForm.Description"></textarea></label>
+                    <label>API Base URL <input @bind="editForm.BaseUrl" type="url" /></label>
+                    <label>AI Qoidalari <textarea @bind="editForm.Rules"></textarea></label>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(editError))
+                {
+                    <div class="alert alert-error" style="margin-top:12px">@editError</div>
+                }
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => showEditModal = false">Bekor</button>
+                <button class="btn btn-primary" @onclick="SaveEditAsync" disabled="@saving">
+                    @if (saving) { <span class="spinner" style="width:14px;height:14px"></span> } Saqlash
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- DELETE CONFIRM -->
+@if (showDeleteConfirm)
+{
+    <div class="modal-overlay" @onclick="() => showDeleteConfirm = false">
+        <div class="modal" style="max-width:400px" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>Loyihani o'chirish</h3>
+                <button class="modal-close" @onclick="() => showDeleteConfirm = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <p>Haqiqatan ham <strong style="color:var(--text)">@project?.Name</strong> loyihasini o'chirmoqchimisiz? Bu amalni qaytarib bo'lmaydi.</p>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" @onclick="() => showDeleteConfirm = false">Bekor</button>
+                <button class="btn btn-danger" @onclick="DeleteProjectAsync" disabled="@deleting">
+                    @if (deleting) { <span class="spinner" style="width:14px;height:14px"></span> } Ha, o'chirish
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+
+    private ProjectResponseDTO? project;
+    private bool initialized;
+    private string activeTab = "overview";
+    private string? pageError;
+    private string? pageSuccess;
+
+    // Edit
+    private bool showEditModal;
+    private bool saving;
+    private string? editError;
+    private readonly UpdateProjectDTO editForm = new();
+
+    // Delete
+    private bool showDeleteConfirm;
+    private bool deleting;
+
+    // OpenAPI upload
+    private IBrowserFile? selectedFile;
+    private string? selectedFileName;
+    private string? uploadBaseUrl;
+    private string? uploadRules;
+    private bool uploading;
+    private bool isDragging;
+    private string? uploadError;
+    private List<OpenApiEndpointDTO>? uploadedEndpoints;
+
+    // Chat
+    private readonly List<ChatMessage> chatMessages = [];
+    private string? chatInput;
+    private bool chatThinking;
+    private bool preventDefaultChatEnter;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var token = await Js.InvokeAsync<string?>("myyaAuth.getAccessToken");
+        var refreshToken = await Js.InvokeAsync<string?>("myyaAuth.getRefreshToken");
+        if (!string.IsNullOrWhiteSpace(token)) Auth.Set(token, refreshToken ?? string.Empty);
+        if (!Auth.IsAuthenticated) { Navigation.NavigateTo("/login"); return; }
+        await LoadProjectAsync();
+        initialized = true;
+        StateHasChanged();
+    }
+
+    private async Task LoadProjectAsync()
+    {
+        try
+        {
+            project = await Api.GetProjectAsync(ProjectId);
+            editForm.Name = project.Name;
+            editForm.Description = project.Description;
+            editForm.BaseUrl = project.BaseUrl;
+            editForm.Rules = project.Rules;
+
+            if (!string.IsNullOrWhiteSpace(project.OpenApiFileName))
+            {
+                var endpoints = await Api.GetProjectEndpointsAsync(ProjectId);
+                uploadedEndpoints = endpoints.ToList();
+            }
+        }
+        catch (Exception ex) { pageError = ex.Message; }
+    }
+
+    private async Task SaveEditAsync()
+    {
+        saving = true;
+        editError = null;
+        try
+        {
+            project = await Api.UpdateProjectAsync(ProjectId, editForm);
+            showEditModal = false;
+            pageSuccess = "Loyiha muvaffaqiyatli yangilandi!";
+            await ClearSuccessAfterDelay();
+        }
+        catch (Exception ex) { editError = ex.Message; }
+        finally { saving = false; }
+    }
+
+    private async Task DeleteProjectAsync()
+    {
+        deleting = true;
+        try
+        {
+            await Api.DeleteProjectAsync(ProjectId);
+            Navigation.NavigateTo("/dashboard");
+        }
+        catch (Exception ex) { pageError = ex.Message; showDeleteConfirm = false; }
+        finally { deleting = false; }
+    }
+
+    private void TriggerFileInput() { }
+
+    private void OnFileSelected(InputFileChangeEventArgs e)
+    {
+        selectedFile = e.File;
+        selectedFileName = e.File.Name;
+        isDragging = false;
+    }
+
+    private async Task UploadOpenApiAsync()
+    {
+        if (selectedFile is null) return;
+        uploading = true;
+        uploadError = null;
+        try
+        {
+            await using var stream = selectedFile.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+            var result = await Api.UploadOpenApiAsync(ProjectId, stream, selectedFileName!, uploadBaseUrl, uploadRules);
+            uploadedEndpoints = result.Endpoints.ToList();
+            project = await Api.GetProjectAsync(ProjectId);
+            pageSuccess = $"{uploadedEndpoints.Count} ta endpoint muvaffaqiyatli yuklandi!";
+            selectedFile = null;
+            selectedFileName = null;
+            await ClearSuccessAfterDelay();
+        }
+        catch (Exception ex) { uploadError = ex.Message; }
+        finally { uploading = false; }
+    }
+
+    private async Task SendChatAsync()
+    {
+        if (string.IsNullOrWhiteSpace(chatInput)) return;
+        var userMsg = chatInput.Trim();
+        chatInput = string.Empty;
+        chatMessages.Add(new ChatMessage { Role = "user", Content = userMsg });
+        chatThinking = true;
+        StateHasChanged();
+        try
+        {
+            var response = await Api.SendChatAsync(new ChatRequestDTO { Message = userMsg, ProjectId = ProjectId });
+            chatMessages.Add(new ChatMessage { Role = "assistant", Content = response.Reply, Endpoint = response.Endpoint });
+        }
+        catch (Exception ex)
+        {
+            chatMessages.Add(new ChatMessage { Role = "assistant", Content = $"Xato: {ex.Message}" });
+        }
+        finally
+        {
+            chatThinking = false;
+            StateHasChanged();
+            await Js.InvokeVoidAsync("eval", "var el=document.getElementById('chat-scroll');if(el)el.scrollTop=el.scrollHeight;");
+        }
+    }
+
+    private void OnChatKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            preventDefaultChatEnter = true;
+            _ = SendChatAsync();
+        }
+        else
+        {
+            preventDefaultChatEnter = false;
+        }
+    }
+
+    private async Task ClearSuccessAfterDelay()
+    {
+        await Task.Delay(3500);
+        pageSuccess = null;
+        StateHasChanged();
+    }
+
+    private static string GetMethodBadge(string method) => method.ToUpper() switch
+    {
+        "GET" => "badge-method-get",
+        "POST" => "badge-method-post",
+        "PUT" or "PATCH" => "badge-method-put",
+        "DELETE" => "badge-method-delete",
+        _ => "badge-neutral"
+    };
+
+    private sealed class ChatMessage
+    {
+        public string Role { get; set; } = string.Empty;
+        public string Content { get; set; } = string.Empty;
+        public string? Endpoint { get; set; }
+    }
+}

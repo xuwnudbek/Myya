@@ -1,0 +1,16 @@
+bin/
+obj/
+.vs/
+.vscode/
+logs/
+*.user
+*.suo
+*.cache
+*.db
+*.sqlite
+*.env
+appsettings*.json
+!appsettings.example.json
+!appsettings.Test.json
+.https/
+uploads/

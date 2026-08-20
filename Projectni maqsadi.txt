@@ -1,0 +1,15 @@
+Projectni maqsadi: 
+
+Bu loyiha odatda biror bir crm/erp tizimlarga integration qilish uchun ishlab chiqarilmoqda. Yani masalan menda dokon uchun crm tizimni api lari bor, yani openapi.json ni unga tashasam uni o'rganib chiqishi kerak, va uni chat qismida nimani sorasam o'shani haqida malumot berishi kerak, masalan menda api/products bo'lsa va men undan "maxsulotlar qancha qolganini sorasam u menga api/products ga sorov jonatib menga qancha maxsulotlar qolganini chiqarib berishi kerak, masalan "omborda qancha miqdorda olma qolgan?" deb savol bersam u menga olma qancha qolganini api ga sorov jonatish orqali aytib berishi kerak boladi. Bu loyihani asosiy maqsadi edi! 
+
+
+Endi men senga loyihadagi ahamiyat berish kerak bolgan jihatlarini aytib bersam.
+Bu loyiha ko'p foydalanuvchili (keyinchalik "user" deb ishlataman) bo'ladi, har bir user email/password orqali kiradi, email ni tasdiqlashni ham esdan chiqarmaslik kerak! user dasturni ochadi, dasturda har bir api endpointi uchun alohida project bo'ladi, yani masalan men "Shopping CRM", "Somsa CRM", "RentCar CRM" kabi projectlarim bolishi mumkin, men har biri uchun openapi.json ni berishim kerak bo'ladi, va u har birini o'ziga hos documentation bilan ishlatadi. 
+
+
+Dasturni ishga tushurish uchun texnologiyalar: 
+
+Backend uchun DOTNET10 ishlatamiz, va boshqa texnologiyalar bilan integration qilish uchun biz ham api chiqaramiz. 
+
+Endi shu malumotlardan foydalanib, loyihani ishga tushurish uchun "zero to hero" usulda loyihani bo'laklarga ajratib chiqishimiz kerak, va u bo'laklarni amalga oshirish uchun buyruqlar ketma ketligini to'liq va aniq qilib yozib chiqish kerak, qanchalik to'liq bo'lsa shuncha yaxshi, eng kichik narsalarga ham etibor berish kerak, g'oyada kamchiliklar bo'lsa to'ldirib ket va menga shularni jamlab pdf documentaion yaratib ber!
+

@@ -1,0 +1,13 @@
+bin/
+obj/
+tests/**/bin/
+tests/**/obj/
+.git/
+.github/
+.vs/
+.vscode/
+logs/
+.https/
+uploads/
+appsettings.Development.json
+*.env

@@ -1,0 +1,193 @@
+@page "/chat"
+@inject MyyaApiClient Api
+@inject BrowserAuthState Auth
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<PageTitle>AI Chat — Myya</PageTitle>
+
+<div class="page-header">
+    <div class="page-header-text">
+        <h1>AI Chat</h1>
+        <p>Loyihangiz API haqida savol bering</p>
+    </div>
+    @if (projects.Count > 0)
+    {
+        <select style="padding:8px 14px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text);font:inherit;font-size:0.88rem;min-width:200px"
+                @bind="selectedProjectId">
+            <option value="">Umumiy (loyihasiz)</option>
+            @foreach (var p in projects)
+            {
+                <option value="@p.Id">@p.Name</option>
+            }
+        </select>
+    }
+</div>
+
+<div class="chat-layout" style="height:calc(100vh - 80px)">
+    <div class="chat-messages" id="chat-main-scroll">
+        @if (!initialized)
+        {
+            <div class="loading-screen"><div class="spinner"></div></div>
+        }
+        else if (messages.Count == 0)
+        {
+            <div class="empty-state" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px">
+                <div class="empty-state-icon">🤖</div>
+                <h3>Myya AI Assistant</h3>
+                <p>API haqida savollar bering, endpointlarni toping, integratsiya usullarini so'rang.</p>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:20px;justify-content:center">
+                    @foreach (var suggestion in suggestions)
+                    {
+                        <button class="btn btn-secondary btn-sm" @onclick="() => UseSuggestion(suggestion)">@suggestion</button>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            @foreach (var msg in messages)
+            {
+                <div class="chat-message @msg.Role" style="animation: slide-up 0.2s ease">
+                    <div class="chat-avatar">@(msg.Role == "user" ? "U" : "🤖")</div>
+                    <div>
+                        <div style="font-size:0.75rem;color:var(--text-3);margin-bottom:4px">
+                            @(msg.Role == "user" ? "Siz" : "Myya AI")
+                        </div>
+                        <div class="chat-bubble">@MarkdownRenderer.ToHtml(msg.Content)</div>
+                        @if (!string.IsNullOrWhiteSpace(msg.Endpoint))
+                        {
+                            <div class="chat-endpoint">📡 @msg.Endpoint</div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(msg.Source))
+                        {
+                            <div style="font-size:0.75rem;color:var(--text-3);margin-top:4px">Manba: @msg.Source</div>
+                        }
+                    </div>
+                </div>
+            }
+        }
+        @if (thinking)
+        {
+            <div class="chat-message assistant">
+                <div class="chat-avatar">🤖</div>
+                <div class="chat-bubble" style="background:var(--surface);border:1px solid var(--border)">
+                    <div class="chat-thinking">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="chat-input-area">
+        <div style="flex:1;display:flex;flex-direction:column;gap:6px">
+            @if (!string.IsNullOrEmpty(selectedProjectId))
+            {
+                <div style="font-size:0.78rem;color:var(--accent)">
+                    📁 @projects.FirstOrDefault(p => p.Id.ToString() == selectedProjectId)?.Name kontekstida
+                </div>
+            }
+            <textarea @bind="inputText" @bind:event="oninput"
+                      @onkeydown="OnKeyDown"
+                      @onkeydown:preventDefault="preventDefaultEnter"
+                      placeholder="Savol yozing... (Enter = yuborish, Shift+Enter = yangi qator)"
+                      rows="1"></textarea>
+        </div>
+        <button class="btn btn-primary" @onclick="SendMessageAsync"
+                disabled="@(thinking || string.IsNullOrWhiteSpace(inputText))">
+            ➤
+        </button>
+    </div>
+</div>
+
+@code {
+    private readonly List<ChatMsg> messages = [];
+    private readonly List<ProjectResponseDTO> projects = [];
+    private string? inputText;
+    private string selectedProjectId = "";
+    private bool thinking;
+    private bool initialized;
+    private bool preventDefaultEnter;
+
+    private readonly string[] suggestions =
+    [
+        "Barcha endpointlarni ko'rsating",
+        "Autentifikatsiya qanday ishlaydi?",
+        "Foydalanuvchi yaratish uchun qaysi endpoint?",
+        "Error handling qanday amalga oshirilgan?"
+    ];
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var token = await Js.InvokeAsync<string?>("myyaAuth.getAccessToken");
+        var refreshToken = await Js.InvokeAsync<string?>("myyaAuth.getRefreshToken");
+        if (!string.IsNullOrWhiteSpace(token)) Auth.Set(token, refreshToken ?? string.Empty);
+        if (!Auth.IsAuthenticated) { Navigation.NavigateTo("/login"); return; }
+        try { projects.AddRange(await Api.GetProjectsAsync()); }
+        catch { /* ignore */ }
+        initialized = true;
+        StateHasChanged();
+    }
+
+    private void UseSuggestion(string text)
+    {
+        inputText = text;
+    }
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !e.ShiftKey)
+        {
+            preventDefaultEnter = true;
+            _ = SendMessageAsync();
+        }
+        else
+        {
+            preventDefaultEnter = false;
+        }
+    }
+
+    private async Task SendMessageAsync()
+    {
+        if (string.IsNullOrWhiteSpace(inputText)) return;
+        var text = inputText.Trim();
+        inputText = string.Empty;
+
+        messages.Add(new ChatMsg { Role = "user", Content = text });
+        thinking = true;
+        StateHasChanged();
+
+        try
+        {
+            Guid? projectId = Guid.TryParse(selectedProjectId, out var pid) ? pid : null;
+            var response = await Api.SendChatAsync(new ChatRequestDTO { Message = text, ProjectId = projectId });
+            messages.Add(new ChatMsg
+            {
+                Role = "assistant",
+                Content = response.Reply,
+                Endpoint = response.Endpoint,
+                Source = response.Source
+            });
+        }
+        catch (Exception ex)
+        {
+            messages.Add(new ChatMsg { Role = "assistant", Content = $"❌ Xato: {ex.Message}" });
+        }
+        finally
+        {
+            thinking = false;
+            StateHasChanged();
+            await Js.InvokeVoidAsync("eval", "var el=document.getElementById('chat-main-scroll');if(el)el.scrollTop=el.scrollHeight;");
+        }
+    }
+
+    private sealed class ChatMsg
+    {
+        public string Role { get; set; } = "";
+        public string Content { get; set; } = "";
+        public string? Endpoint { get; set; }
+        public string? Source { get; set; }
+    }
+}

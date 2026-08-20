@@ -1,0 +1,31 @@
+@page "/verify"
+@inject MyyaApiClient Api
+@inject NavigationManager Navigation
+
+<section class="auth-card">
+    <h1>Emailni tasdiqlash</h1>
+    <p>Email manzilingizga yuborilgan 6 xonali kodni kiriting.</p>
+    <EditForm Model="model" OnValidSubmit="VerifyAsync">
+        <DataAnnotationsValidator />
+        <ValidationSummary />
+        <label>Email<input @bind="model.Email" type="email" required /></label>
+        <label>Kod<input @bind="model.Code" inputmode="numeric" maxlength="6" required /></label>
+        <button class="button">Tasdiqlash</button>
+    </EditForm>
+    @if (!string.IsNullOrWhiteSpace(error)) { <p class="error">@error</p> }
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "email")]
+    public string? Email { get; set; }
+    private readonly VerifyEmailDTO model = new();
+    private string? error;
+
+    protected override void OnParametersSet() => model.Email = Email ?? model.Email;
+
+    private async Task VerifyAsync()
+    {
+        try { await Api.VerifyEmailAsync(model); Navigation.NavigateTo("/login"); }
+        catch (Exception exception) { error = exception.Message; }
+    }
+}

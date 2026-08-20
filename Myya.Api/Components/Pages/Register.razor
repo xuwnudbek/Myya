@@ -1,0 +1,67 @@
+@page "/register"
+@inject MyyaApiClient Api
+@inject NavigationManager Navigation
+
+<PageTitle>Ro'yxatdan o'tish — Myya</PageTitle>
+
+<div class="auth-wrapper">
+    <div class="auth-card">
+        <div style="text-align:center;margin-bottom:28px">
+            <div style="font-size:2rem;font-weight:800;background:linear-gradient(135deg,#6c63ff,#00d4aa);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:8px">Myya</div>
+            <h1>Hisob yaratish</h1>
+            <p>Bepul boshlang, hech qanday kredit karta kerak emas</p>
+        </div>
+
+        <EditForm Model="model" OnValidSubmit="RegisterAsync">
+            <div class="form-grid">
+                <label>
+                    Email manzil
+                    <input @bind="model.Email" type="email" placeholder="siz@example.com" required autocomplete="email" />
+                </label>
+                <label>
+                    Parol
+                    <input @bind="model.Password" type="password" placeholder="Kamida 8 ta belgi" minlength="8" required autocomplete="new-password" />
+                </label>
+                <button type="submit" class="btn btn-primary btn-lg" disabled="@loading" style="justify-content:center">
+                    @if (loading)
+                    {
+                        <span class="spinner" style="width:16px;height:16px"></span>
+                        <span>Ro'yxatdan o'tilmoqda...</span>
+                    }
+                    else
+                    {
+                        <span>Ro'yxatdan o'tish →</span>
+                    }
+                </button>
+            </div>
+        </EditForm>
+
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <div class="alert alert-error" style="margin-top:16px">⚠ @error</div>
+        }
+
+        <div class="auth-links">
+            Hisobingiz bormi? <a href="/login">Kirish</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterDTO model = new();
+    private bool loading;
+    private string? error;
+
+    private async Task RegisterAsync()
+    {
+        loading = true;
+        error = null;
+        try
+        {
+            await Api.RegisterAsync(model);
+            Navigation.NavigateTo($"/verify?email={Uri.EscapeDataString(model.Email)}");
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { loading = false; }
+    }
+}

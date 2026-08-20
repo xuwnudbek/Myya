@@ -1,0 +1,168 @@
+@page "/dashboard"
+@inject MyyaApiClient Api
+@inject BrowserAuthState Auth
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<PageTitle>Loyihalar — Myya</PageTitle>
+
+<div class="page-header">
+    <div class="page-header-text">
+        <h1>Loyihalar</h1>
+        <p>Barcha API loyihalaringizni bu yerdan boshqaring</p>
+    </div>
+    <button class="btn btn-primary" @onclick="() => showCreateModal = true">
+        ＋ Yangi loyiha
+    </button>
+</div>
+
+<div class="page-body">
+    @if (!initialized)
+    {
+        <div class="loading-screen">
+            <div class="spinner"></div>
+            <span>Yuklanmoqda...</span>
+        </div>
+    }
+    else if (!Auth.IsAuthenticated)
+    {
+        <div class="loading-screen"><span>Yo'naltirilmoqda...</span></div>
+    }
+    else
+    {
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <div class="alert alert-error" style="margin-bottom:20px">⚠ @error</div>
+        }
+
+        @if (projects.Count == 0)
+        {
+            <div class="empty-state">
+                <div class="empty-state-icon">📦</div>
+                <h3>Hali loyiha yo'q</h3>
+                <p>Birinchi loyihangizni yarating va OpenAPI faylini yuklab AI assistant ni ishga tushiring.</p>
+                <button class="btn btn-primary" @onclick="() => showCreateModal = true">＋ Birinchi loyihani yaratish</button>
+            </div>
+        }
+        else
+        {
+            <div class="projects-grid">
+                @foreach (var project in projects)
+                {
+                    <div class="project-card" @onclick="() => GoToProject(project.Id)">
+                        <div class="project-card-name">@project.Name</div>
+                        @if (!string.IsNullOrWhiteSpace(project.Description))
+                        {
+                            <div class="project-card-desc">@project.Description</div>
+                        }
+                        <div class="project-card-meta">
+                            @if (!string.IsNullOrWhiteSpace(project.BaseUrl))
+                            {
+                                <span class="project-card-url">🔗 @project.BaseUrl</span>
+                            }
+                            else
+                            {
+                                <span></span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(project.OpenApiFileName))
+                            {
+                                <span class="badge badge-success">✓ OpenAPI</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-neutral">No schema</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@if (showCreateModal)
+{
+    <div class="modal-overlay" @onclick="() => showCreateModal = false">
+        <div class="modal" @onclick:stopPropagation>
+            <div class="modal-header">
+                <h3>Yangi loyiha yaratish</h3>
+                <button class="modal-close" @onclick="() => showCreateModal = false">✕</button>
+            </div>
+            <div class="modal-body">
+                <EditForm Model="newProject" OnValidSubmit="CreateProjectAsync">
+                    <div class="form-grid">
+                        <label>
+                            Loyiha nomi *
+                            <input @bind="newProject.Name" placeholder="Masalan: E-commerce API" required />
+                        </label>
+                        <label>
+                            Tavsif
+                            <textarea @bind="newProject.Description" placeholder="Loyiha haqida qisqacha..."></textarea>
+                        </label>
+                        <label>
+                            API Base URL
+                            <input @bind="newProject.BaseUrl" type="url" placeholder="https://api.example.com" />
+                        </label>
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(createError))
+                    {
+                        <div class="alert alert-error" style="margin-top:16px">@createError</div>
+                    }
+                    <div class="modal-footer" style="padding:0;margin-top:20px">
+                        <button type="button" class="btn btn-secondary" @onclick="() => showCreateModal = false">Bekor qilish</button>
+                        <button type="submit" class="btn btn-primary" disabled="@creating">
+                            @if (creating) { <span class="spinner" style="width:14px;height:14px"></span> } Yaratish
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly CreateProjectDTO newProject = new();
+    private readonly List<ProjectResponseDTO> projects = [];
+    private bool initialized;
+    private bool showCreateModal;
+    private bool creating;
+    private string? error;
+    private string? createError;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var token = await Js.InvokeAsync<string?>("myyaAuth.getAccessToken");
+        var refreshToken = await Js.InvokeAsync<string?>("myyaAuth.getRefreshToken");
+        if (!string.IsNullOrWhiteSpace(token)) Auth.Set(token, refreshToken ?? string.Empty);
+        initialized = true;
+        if (Auth.IsAuthenticated) await LoadProjectsAsync();
+        else Navigation.NavigateTo("/login");
+        StateHasChanged();
+    }
+
+    private async Task LoadProjectsAsync()
+    {
+        try { projects.Clear(); projects.AddRange(await Api.GetProjectsAsync()); }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task CreateProjectAsync()
+    {
+        creating = true;
+        createError = null;
+        try
+        {
+            var created = await Api.CreateProjectAsync(newProject);
+            projects.Insert(0, created);
+            showCreateModal = false;
+            newProject.Name = string.Empty;
+            newProject.Description = null;
+            newProject.BaseUrl = null;
+        }
+        catch (Exception ex) { createError = ex.Message; }
+        finally { creating = false; }
+    }
+
+    private void GoToProject(Guid id) => Navigation.NavigateTo($"/project/{id}");
+}

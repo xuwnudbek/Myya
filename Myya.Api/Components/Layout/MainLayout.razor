@@ -1,0 +1,113 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Navigation
+@inject BrowserAuthState Auth
+@inject IJSRuntime Js
+
+@if (Auth.IsAuthenticated)
+{
+    <div class="app-layout">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <span class="sidebar-brand">Myya</span>
+            </div>
+            <nav class="sidebar-nav">
+                <span class="sidebar-section-label">Asosiy</span>
+                <a class="nav-link @(IsActive("/dashboard") ? "active" : "")" href="/dashboard">
+                    <span class="nav-icon">📁</span> Loyihalar
+                </a>
+                <a class="nav-link @(IsActive("/chat") ? "active" : "")" href="/chat">
+                    <span class="nav-icon">💬</span> AI Chat
+                </a>
+
+                <span class="sidebar-section-label">Sozlamalar</span>
+                <a class="nav-link @(IsActive("/settings") ? "active" : "")" href="/settings">
+                    <span class="nav-icon">🔑</span> API Keys & Webhooks
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <button class="nav-link" @onclick="LogoutAsync">
+                    <span class="nav-icon">🚪</span> Chiqish
+                </button>
+            </div>
+        </aside>
+        <div class="app-content">
+            @Body
+        </div>
+    </div>
+}
+else
+{
+    <div class="public-shell">
+        <header class="public-header">
+            <a class="brand" href="/">Myya</a>
+            <nav class="public-nav">
+                <a href="/login">Kirish</a>
+                <a class="button small" href="/register">Boshlash</a>
+            </nav>
+        </header>
+        <div class="public-main">
+            <main>@Body</main>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        Auth.OnChange += OnAuthStateChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (!Auth.IsAuthenticated)
+        {
+            try
+            {
+                var token = await Js.InvokeAsync<string?>("myyaAuth.getAccessToken");
+                var refreshToken = await Js.InvokeAsync<string?>("myyaAuth.getRefreshToken");
+
+                if (!string.IsNullOrWhiteSpace(token))
+                {
+                    Auth.Set(token, refreshToken ?? string.Empty);
+                }
+            }
+            catch
+            {
+                // JS Interop fails during SSR prerender, handled on client render
+            }
+        }
+    }
+
+    private void OnAuthStateChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private bool IsActive(string path)
+    {
+        var current = new Uri(Navigation.Uri).AbsolutePath;
+        return current.StartsWith(path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task LogoutAsync()
+    {
+        Auth.Clear();
+        await Js.InvokeVoidAsync("myyaAuth.clear");
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        Auth.OnChange -= OnAuthStateChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

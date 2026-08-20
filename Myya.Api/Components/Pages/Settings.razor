@@ -1,0 +1,255 @@
+@page "/settings"
+@inject MyyaApiClient Api
+@inject BrowserAuthState Auth
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+
+<PageTitle>Sozlamalar — Myya</PageTitle>
+
+<div class="page-header">
+    <div class="page-header-text">
+        <h1>Sozlamalar</h1>
+        <p>API kalitlari va webhook obunalarini boshqaring</p>
+    </div>
+</div>
+
+<div class="page-body">
+    @if (!initialized)
+    {
+        <div class="loading-screen"><div class="spinner"></div><span>Yuklanmoqda...</span></div>
+    }
+    else
+    {
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab-btn @(activeTab == "apikeys" ? "active" : "")" @onclick='() => activeTab = "apikeys"'>🔑 Developer API Keys</button>
+            <button class="tab-btn @(activeTab == "webhooks" ? "active" : "")" @onclick='() => activeTab = "webhooks"'>🔔 Webhooks</button>
+        </div>
+
+        <!-- API KEYS TAB -->
+        @if (activeTab == "apikeys")
+        {
+            <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:20px;align-items:start">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Yangi API Key yaratish</div>
+                    </div>
+                    <div class="form-grid">
+                        <label>
+                            Key nomi *
+                            <input @bind="apiKeyForm.Name" placeholder="Masalan: Mobil ilova" />
+                        </label>
+                        <label>
+                            Amal qilish muddati
+                            <input type="date" @bind="apiKeyExpiresAt" />
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(apiKeyError))
+                        {
+                            <div class="alert alert-error">@apiKeyError</div>
+                        }
+                        <button class="btn btn-primary" @onclick="CreateApiKeyAsync" disabled="@(creatingKey || string.IsNullOrWhiteSpace(apiKeyForm.Name))">
+                            @if (creatingKey) { <span class="spinner" style="width:14px;height:14px"></span> }
+                            🔑 Key yaratish
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">API Keys haqida</div>
+                    </div>
+                    <p class="text-sm" style="margin-bottom:16px">Developer API Keys tashqi ilovalaringiz uchun Myya API ga kirish imkonini beradi.</p>
+
+                    <div class="alert alert-info" style="margin-bottom:12px">
+                        <div>
+                            <div style="font-weight:700;margin-bottom:4px">Public API endpoint</div>
+                            <div class="code-block" style="margin-top:8px;font-size:0.8rem">POST /api/public/chat</div>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-warning">
+                        ⚠ Key faqat bir marta ko'rsatiladi. Uni xavfsiz joyda saqlang!
+                    </div>
+
+                    @if (newlyCreatedKey is not null)
+                    {
+                        <div class="alert alert-success" style="margin-top:16px;flex-direction:column;align-items:flex-start;gap:8px">
+                            <div style="font-weight:700">✓ Yangi API Key yaratildi!</div>
+                            <div class="code-block" style="width:100%;word-break:break-all">@newlyCreatedKey</div>
+                            <button class="btn btn-sm btn-secondary" @onclick="() => CopyToClipboard(newlyCreatedKey)">
+                                📋 Nusxalash
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        <!-- WEBHOOKS TAB -->
+        @if (activeTab == "webhooks")
+        {
+            <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:20px;align-items:start">
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Yangi Webhook qo'shish</div>
+                    </div>
+                    <div class="form-grid">
+                        <label>
+                            Nom *
+                            <input @bind="webhookForm.Name" placeholder="Masalan: Slack xabarnoma" />
+                        </label>
+                        <label>
+                            URL *
+                            <input @bind="webhookForm.Url" type="url" placeholder="https://yourapp.com/webhook" />
+                        </label>
+                        <label>
+                            Hodisa turi
+                            <select @bind="webhookForm.EventType">
+                                <option value="generic">generic (umumiy)</option>
+                                <option value="project.created">project.created</option>
+                                <option value="project.updated">project.updated</option>
+                                <option value="chat.request">chat.request</option>
+                            </select>
+                        </label>
+                        <label>
+                            Secret (ixtiyoriy)
+                            <input @bind="webhookForm.Secret" placeholder="Webhook imzolash uchun..." />
+                        </label>
+                        <label>
+                            Loyiha (ixtiyoriy)
+                            <select @bind="webhookProjectId">
+                                <option value="">Barcha loyihalar</option>
+                                @foreach (var p in projects)
+                                {
+                                    <option value="@p.Id">@p.Name</option>
+                                }
+                            </select>
+                        </label>
+                        @if (!string.IsNullOrWhiteSpace(webhookError))
+                        {
+                            <div class="alert alert-error">@webhookError</div>
+                        }
+                        <button class="btn btn-primary" @onclick="CreateWebhookAsync"
+                                disabled="@(creatingWebhook || string.IsNullOrWhiteSpace(webhookForm.Name) || string.IsNullOrWhiteSpace(webhookForm.Url))">
+                            @if (creatingWebhook) { <span class="spinner" style="width:14px;height:14px"></span> }
+                            🔔 Webhook qo'shish
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title">Webhooks haqida</div>
+                    </div>
+                    <p class="text-sm" style="margin-bottom:16px">Webhook — loyihangizda biror voqea sodir bo'lganda sizning URL ga HTTP POST so'rov yuboriladi.</p>
+
+                    <div class="alert alert-info">
+                        <div>
+                            <div style="font-weight:700;margin-bottom:8px">Webhook payload namunasi:</div>
+                            <div class="code-block" style="font-size:0.78rem">
+                                {<br/>
+                                &nbsp;&nbsp;"event": "chat.request",<br/>
+                                &nbsp;&nbsp;"projectId": "uuid",<br/>
+                                &nbsp;&nbsp;"timestamp": "2025-01-01T00:00:00Z",<br/>
+                                &nbsp;&nbsp;"data": { ... }<br/>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    @if (webhooks.Count > 0)
+                    {
+                        <div style="margin-top:16px">
+                            <div class="card-title" style="margin-bottom:12px">Qo'shilgan webhooklar (@webhooks.Count)</div>
+                            @foreach (var wh in webhooks)
+                            {
+                                <div style="padding:12px;background:var(--bg-3);border-radius:8px;margin-bottom:8px">
+                                    <div style="font-weight:600;font-size:0.9rem">@wh.Name</div>
+                                    <div class="text-sm mono text-muted" style="margin-top:2px">@wh.Url</div>
+                                    <div style="margin-top:6px"><span class="badge badge-neutral">@wh.EventType</span></div>
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="alert alert-warning" style="margin-top:16px">Hali webhook qo'shilmagan.</div>
+                    }
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private bool initialized;
+    private string activeTab = "apikeys";
+    private readonly List<ProjectResponseDTO> projects = [];
+    private readonly List<WebhookResponseDTO> webhooks = [];
+
+    // API Key
+    private readonly CreateDeveloperApiKeyRequestDTO apiKeyForm = new();
+    private DateTime? apiKeyExpiresAt;
+    private bool creatingKey;
+    private string? apiKeyError;
+    private string? newlyCreatedKey;
+
+    // Webhook
+    private readonly WebhookSubscriptionRequestDTO webhookForm = new();
+    private string webhookProjectId = "";
+    private bool creatingWebhook;
+    private string? webhookError;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        var token = await Js.InvokeAsync<string?>("myyaAuth.getAccessToken");
+        var refreshToken = await Js.InvokeAsync<string?>("myyaAuth.getRefreshToken");
+        if (!string.IsNullOrWhiteSpace(token)) Auth.Set(token, refreshToken ?? string.Empty);
+        if (!Auth.IsAuthenticated) { Navigation.NavigateTo("/login"); return; }
+        try { projects.AddRange(await Api.GetProjectsAsync()); }
+        catch { /* ignore */ }
+        initialized = true;
+        StateHasChanged();
+    }
+
+    private async Task CreateApiKeyAsync()
+    {
+        creatingKey = true;
+        apiKeyError = null;
+        newlyCreatedKey = null;
+        try
+        {
+            apiKeyForm.ExpiresAt = apiKeyExpiresAt;
+            var result = await Api.CreateApiKeyAsync(apiKeyForm);
+            newlyCreatedKey = result.Key;
+            apiKeyForm.Name = string.Empty;
+            apiKeyExpiresAt = null;
+        }
+        catch (Exception ex) { apiKeyError = ex.Message; }
+        finally { creatingKey = false; }
+    }
+
+    private async Task CreateWebhookAsync()
+    {
+        creatingWebhook = true;
+        webhookError = null;
+        try
+        {
+            webhookForm.ProjectId = Guid.TryParse(webhookProjectId, out var pid) ? pid : null;
+            var result = await Api.CreateWebhookAsync(webhookForm);
+            webhooks.Insert(0, result);
+            webhookForm.Name = string.Empty;
+            webhookForm.Url = string.Empty;
+            webhookForm.Secret = string.Empty;
+            webhookProjectId = "";
+        }
+        catch (Exception ex) { webhookError = ex.Message; }
+        finally { creatingWebhook = false; }
+    }
+
+    private async Task CopyToClipboard(string text)
+    {
+        await Js.InvokeVoidAsync("navigator.clipboard.writeText", text);
+    }
+}
